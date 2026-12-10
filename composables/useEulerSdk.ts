@@ -11,6 +11,7 @@ import { ensureChainReadPolicy, getChainPolicyGeneration } from '~/composables/u
 import { getChainReadPolicy } from '~/utils/chain-policy'
 import { createNoV3IntrinsicApyService, disableSdkV3Utilities } from '~/utils/sdk-no-v3'
 import { PYTH_MAX_UPDATE_FEE } from '~/features/reviewed-execution/planning/plugin-config'
+import { getEvcSimulationChainOverrides, HYPEREVM_CHAIN_ID } from '~/utils/sdk-evc-simulation-gas'
 
 // sdk-keyring is loaded dynamically below to avoid a static import cycle:
 // useEulerSdk -> sdk-keyring -> eulerLabelsUtils -> useEulerLabels ->
@@ -326,8 +327,12 @@ const buildInstance = async ({ backend, buildQuery }: InstanceBuildArgs): Promis
         buildAppApiPath('/api/internal/proxy/intrinsic-apy-overrides'),
       )
 
+  const hyperEvmEvc = admittedRpcUrls[HYPEREVM_CHAIN_ID]
+    ? deploymentService.getDeployment(HYPEREVM_CHAIN_ID).addresses.coreAddrs.evc
+    : undefined
   const sdk = await buildEulerSDK({
     config,
+    chains: getEvcSimulationChainOverrides(hyperEvmEvc),
     buildQuery: withCheckedSubgraphQueries(buildQuery, buildSubgraphUrlMap()),
     positionMigrationConnectorConfig: {
       morpho: { morphoGraphqlUrl: buildMorphoProxyApiPath() },
