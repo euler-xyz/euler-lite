@@ -9,6 +9,7 @@ type MockSdk = {
   }
 }
 type BuildEulerSDKOptions = {
+  chains?: Record<number, { transport?: { http?: { onFetchRequest?: unknown } } }>
   config: {
     rpcUrls: Record<number, string>
     v3ApiUrl?: string
@@ -64,11 +65,16 @@ const createMockSdk = (id: string): MockSdk => ({
   },
 })
 
+const mockDeployments = (chainIds: Ref<number[]>) => ({
+  getDeploymentChainIds: () => chainIds.value,
+  getDeployment: vi.fn(() => ({ addresses: { coreAddrs: { evc: '0x00000000000000000000000000000000000000ec' } } })),
+})
+
 const importUseEulerSdk = async (
   chainIds: Ref<number[]>,
   buildEulerSDK: ReturnType<typeof vi.fn>,
   onchainSdkChainIds: number[] = [],
-  buildDeployments = vi.fn(async () => ({ getDeploymentChainIds: () => chainIds.value })),
+  buildDeployments: ReturnType<typeof vi.fn> = vi.fn(async () => mockDeployments(chainIds)),
   disableV3 = false,
 ) => {
   vi.resetModules()
@@ -126,6 +132,22 @@ describe('useEulerSdk', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.unstubAllGlobals()
+  })
+
+  it('configures only the admitted HyperEVM EVC on browsing and fresh SDK instances', async () => {
+    const chainIds = ref([1, 999])
+    const deployments = mockDeployments(chainIds)
+    const buildEulerSDK = vi.fn(async (_options: BuildEulerSDKOptions) => createMockSdk('with-hyperevm'))
+    const { getEulerSdk, getEulerSdkFresh } = await importUseEulerSdk(chainIds, buildEulerSDK, [], vi.fn(async () => deployments))
+
+    await getEulerSdk()
+    await getEulerSdkFresh()
+
+    expect(deployments.getDeployment.mock.calls).toEqual([[999], [999]])
+    expect(buildEulerSDK).toHaveBeenCalledTimes(2)
+    for (const [options] of buildEulerSDK.mock.calls) {
+      expect(options.chains).toEqual({ 999: { transport: { http: { onFetchRequest: expect.any(Function) } } } })
+    }
   })
 
   it('does not let an older build overwrite the SDK for the current config', async () => {
